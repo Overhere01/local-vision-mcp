@@ -74,6 +74,16 @@ def detect_objects(
     min_confidence: Annotated[
         float, Field(ge=0.01, le=1, description="lower finds more objects but makes more mistakes")
     ] = 0.25,
+    image_size: Annotated[
+        int,
+        Field(
+            ge=320,
+            le=2560,
+            multiple_of=32,  # the model's stride
+            description="pixels on the long side the image is scaled to before detection; "
+            "higher finds more small or distant objects in large photos but is slower",
+        ),
+    ] = 640,
 ) -> Result:
     """Detect everyday objects in an image: a count per label, and a bounding box and confidence for each object."""
     image = _open(image_path)
@@ -83,6 +93,7 @@ def detect_objects(
         found = _model().predict(
             image,
             conf=min_confidence,
+            imgsz=image_size,
             device="mps" if MPS else "cpu",
             quantize=16 if MPS else None,  # 16-bit is about twice as fast on the GPU
             verbose=False,
@@ -107,7 +118,8 @@ mcp = MCPServer(
         "Finds and counts everyday objects in an image file on the user's computer. The model knows only the "
         "80 COCO classes (person, car, dog, bottle, chair and so on). If the user asks about anything else, "
         "say the detector can't recognize it; a missing label doesn't mean the object is absent. Counts are "
-        "estimates: small, hidden or crowded objects get missed."
+        "estimates: small, hidden or crowded objects get missed. For a large photo with small or crowded objects, "
+        "raise image_size, for example to 1920."
     ),
 )
 

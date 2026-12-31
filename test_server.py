@@ -49,11 +49,22 @@ def test_confidence_and_empty_result(tmp_path):
     assert empty.structured_content == {"width": 300, "height": 200, "counts": {}, "detections": []}
 
 
+def test_larger_image_size_finds_small_objects(tmp_path):
+    wide = tmp_path / "wide.jpg"
+    canvas = Image.new("RGB", (2560, 1920), "white")
+    canvas.paste(Image.open(BUS).resize((150, 200)), (1200, 900))
+    canvas.save(wide, quality=95)
+    default, large = detect({"image_path": str(wide)}, {"image_path": str(wide), "image_size": 2560})
+    assert large.structured_content["counts"].get("person", 0) > default.structured_content["counts"].get("person", 0)
+    assert (large.structured_content["width"], large.structured_content["height"]) == (2560, 1920)
+
+
 def test_bad_input_is_an_error(tmp_path):
     text = tmp_path / "notes.jpg"
     text.write_text("not an image")
     bad = [{"image_path": p} for p in (str(tmp_path / "missing.jpg"), str(text), str(tmp_path), "bus.jpg")]
-    assert all(r.is_error for r in detect(*bad, {"image_path": str(BUS), "min_confidence": 2}))
+    bad += [{"image_path": str(BUS), **a} for a in ({"min_confidence": 2}, {"image_size": 1000}, {"image_size": 5120})]
+    assert all(r.is_error for r in detect(*bad))
 
 
 def test_panel_photo_stays_out_of_the_models_result(tmp_path):
