@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>local-vision</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 4px; font: 14px/1.4 system-ui, sans-serif; color: CanvasText; }
+  [hidden] { display: none !important; }
+  p { margin: 8px 0; }
+  #frame { position: relative; margin-top: 8px; display: inline-block; overflow: hidden; vertical-align: top; }
+  img { display: block; max-width: 100%; max-height: 600px; }
+  .box { position: absolute; box-sizing: border-box; border: 2px solid #ffd60a; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
+  .box span { position: absolute; top: 0; left: 0; padding: 0 4px; font-size: 12px; white-space: nowrap; color: #fff; background: #000c; }
+  .box.right span { left: auto; right: 0; }
+  .box.low span { top: auto; bottom: 0; }
+  #counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid GrayText; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { color: Canvas; background: CanvasText; }
+  label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  input { flex: 0 1 200px; min-width: 0; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+</style>
+<p id="status" role="status">Waiting for the detector…</p>
+<div id="counts" role="group" aria-label="Show only one label"></div>
+<label id="control" hidden>Minimum confidence <input id="confidence" type="range" min="0.01" max="1" step="0.01"> <output id="shown"></output></label>
+<p id="differs" hidden></p>
+<p id="error" role="alert" hidden></p>
+<div id="frame" hidden><img id="photo" alt=""><div id="boxes" aria-hidden="true"></div></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const percent = (n) => `${Math.round(n * 100)}%`;
+
+  // MCP Apps messages: JSON-RPC over postMessage with the client that shows this panel.
+  const pending = new Map();
+  let nextId = 1;
+  const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    pending.set(nextId, { resolve, reject });
+    send({ id: nextId++, method, params });
+  });
+  async function callTool(name, args) {
+    const result = await request("tools/call", { name, arguments: args });
+    if (result.isError) throw new Error(result.content[0]?.text ?? "unknown error");
+    return result;
+  }
+
+  let args = {}, given, found, only = null, latest = 0, timer;
+
+  function fail(message) {
+    $("error").textContent = message;
+    $("error").hidden = !message;
+  }
+
+  function drawBoxes() {
+    for (const b of $("counts").children) b.ariaPressed = String(b.dataset.label === only);
+    $("boxes").replaceChildren(...found.detections.filter((d) => !only || d.label === only).map((d) => {
+      const [x1, y1, x2, y2] = d.box, { width, height } = found;
+      const box = document.createElement("div"), text = document.createElement("span");
+      box.className = "box";
+      // Keep the text inside the photo when the box is near its right or bottom edge.
+      box.classList.toggle("right", x1 + x2 > width);
+      box.classList.toggle("low", y1 > height * 0.9);
+      box.style.cssText = `left:${x1 / width * 100}%;top:${y1 / height * 100}%;width:${(x2 - x1) / width * 100}%;height:${(y2 - y1) / height * 100}%`;
+      text.textContent = `${d.label} ${percent(d.confidence)}`;
+      box.append(text);
+      return box;
+    }));
+  }
+
+  function show(result) {
+    found = result;
+    if (!(only in found.counts)) only = null;
+    const total = found.detections.length;
+    $("status").textContent = total
+      ? `${total} object${total === 1 ? "" : "s"} found`
+      : "Nothing found. The detector knows 80 everyday object types and can miss small or hidden ones.";
+    $("photo").alt = `The checked photo. Found: ${Object.entries(found.counts).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing"}.`;
+    $("counts").replaceChildren(...Object.entries(found.counts).map(([label, n]) => {
+      const b = document.createElement("button");
+      b.dataset.label = label;
+      b.textContent = `${label}: ${n}`;
+      b.onclick = () => { only = only === label ? null : label; drawBoxes(); };
+      return b;
+    }));
+    drawBoxes();
+  }
+
+  async function loadPhoto() {
+    const load = () => callTool("load_photo", { image_path: args.image_path });
+    try {
+      // The server forgets which photos it checked when it restarts, so an old chat has to check again.
+      const result = await load().catch(() => callTool("detect_objects", args).then(load));
+      const image = result.content.find((c) => c.type === "image");
+      $("photo").src = `data:${image.mimeType};base64,${image.data}`;
+      $("frame").hidden = false;
+    } catch (e) {
+      fail(`Couldn't load the photo: ${e.message}`);
+    }
+  }
+
+  function start(result) {
+    if (result.isError || !result.structuredContent) {
+      $("status").textContent = result.content?.[0]?.text ?? "The detector couldn't check this image.";
+      return;
+    }
+    given = args.min_confidence ?? 0.25; // the default in server.py
+    $("confidence").value = given;
+    $("shown").textContent = percent(given);
+    $("control").hidden = false;
+    show(result.structuredContent);
+    loadPhoto();
+  }
+
+  async function redetect() {
+    const mine = ++latest, min_confidence = Number($("confidence").value);
+    try {
+      const result = await callTool("detect_objects", { ...args, min_confidence });
+      if (mine !== latest) return; // the user has moved the control again
+      show(result.structuredContent);
+      $("differs").textContent = `The assistant was given the counts at ${percent(given)}, not these.`;
+      $("differs").hidden = min_confidence === given;
+      fail("");
+    } catch (e) {
+      if (mine === latest) fail(`Couldn't check again, so the last result is still shown: ${e.message}`);
+    }
+  }
+
+  $("confidence").oninput = () => {
+    $("shown").textContent = percent($("confidence").value);
+    clearTimeout(timer);
+    timer = setTimeout(redetect, 150);
+  };
+
+  // Follow the client's theme, which can differ from the system's.
+  const setTheme = (context) => { if (context?.theme) document.documentElement.style.colorScheme = context.theme; };
+
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || data?.jsonrpc !== "2.0") return;
+    if (data.method === "ui/notifications/tool-input") args = data.params.arguments;
+    else if (data.method === "ui/notifications/tool-result") start(data.params);
+    else if (data.method === "ui/notifications/host-context-changed") setTheme(data.params);
+    else if (data.method && data.id !== undefined) send({ id: data.id, result: {} }); // ping, teardown
+    else if (pending.has(data.id)) {
+      const { resolve, reject } = pending.get(data.id);
+      pending.delete(data.id);
+      data.error ? reject(new Error(data.error.message)) : resolve(data.result);
+    }
+  });
+
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "local-vision", version: "0.1.0" },
+    appCapabilities: {},
+  }).then((host) => {
+    setTheme(host.hostContext);
+    send({ method: "ui/notifications/initialized" });
+    new ResizeObserver(() => send({
+      method: "ui/notifications/size-changed",
+      params: { width: document.documentElement.scrollWidth, height: document.documentElement.offsetHeight },
+    })).observe(document.documentElement);
+  }).catch((e) => { $("status").textContent = `The panel couldn't start: ${e.message}`; });
+</script>
+</html>

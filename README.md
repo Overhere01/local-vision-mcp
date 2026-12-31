@@ -18,6 +18,10 @@ Ask "how many people are in ~/Pictures/street.jpg?" and the assistant calls one 
 
 (Shortened: the real result lists all five objects.)
 
+In Claude Desktop, the photo also appears in the chat with its boxes drawn on:
+
+![The panel: a street photo with yellow boxes around a bus and four people, the count for each label, and a confidence slider](docs/images/panel.jpg)
+
 ## Set up
 
 Needs a Mac with Apple silicon and [uv](https://docs.astral.sh/uv/).
@@ -55,8 +59,19 @@ claude mcp add --scope user local-vision -- uv --directory "$PWD" run python ser
 | --- | --- |
 | `image_path` | Absolute path to the image: JPEG, PNG, WebP, iPhone HEIC and other common formats |
 | `min_confidence` | 0.01 to 1, default 0.25. Lower finds more objects but makes more mistakes |
+| `image_size` | 320 to 2560 in steps of 32, default 640. The photo is scaled to this many pixels on its long side before detection. Higher finds more small or distant objects in large photos but is slower |
 
 Boxes are `[x1, y1, x2, y2]` in pixels from the top left. Photos stored sideways are turned upright first, and `width` and `height` describe the upright image.
+
+## The panel
+
+Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show a panel with each result. In it you can:
+
+- see every box with its label and confidence
+- choose a label to see only those boxes, which makes double counts easy to spot
+- move the confidence slider to check the photo again. The assistant isn't told about the new counts, and the panel says so.
+
+It works in Claude Desktop. Claude Code in a terminal gets the text result only. Other clients are untested.
 
 ## Choices
 
@@ -66,12 +81,16 @@ Boxes are `[x1, y1, x2, y2]` in pixels from the top left. Photos stored sideways
 
 ## Privacy
 
+The panel loads the photo straight from the server on your Mac, through a tool that MCP Apps clients hide from the model. In a test in Claude Desktop, the assistant couldn't read a code written on the photo while the panel was showing it. The panel gets a scaled-down copy without metadata such as GPS location, only for photos you have already asked about, and loads nothing from the internet.
+
+This relies on the client following the MCP Apps rules, so check a new client before using it with private photos.
+
 Detection needs no network once the model is downloaded, and Ultralytics' usage analytics are turned off. The labels, counts and boxes do go to your assistant's model, which may run in the cloud.
 
 ## Limits
 
 - It knows only the [80 COCO classes](https://docs.ultralytics.com/datasets/detect/coco/), such as people, vehicles, animals, furniture and food. Anything else is missed or mislabeled.
-- Counts are estimates. Small, hidden or crowded objects get missed, and one object is sometimes counted twice.
+- Counts are estimates. Small, hidden or crowded objects get missed, and one object is sometimes counted twice. The panel helps you spot this; it doesn't fix it.
 - It returns at most 300 objects per image.
 
 ## License
