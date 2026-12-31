@@ -49,7 +49,7 @@ class Result(BaseModel):
     width: int
     height: int
     counts: dict[str, int] = Field(description="objects found per label, most common first")
-    detections: list[Detection] = Field(description="most confident first; at most 300")
+    detections: list[Detection] = Field(description="most confident first; at most 1,000")
 
 
 @lru_cache
