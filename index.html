@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- connect-src 'self': the browser itself blocks this page from sending a photo to any other site. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>local-vision-mcp: count what's in a photo</title>
+<meta name="description" content="Find and count everyday objects in a photo, in your browser. Then set up the full version for your AI assistant on a Mac.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23111'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23ffd60a' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d5d0, #3c3c3a); --soft: light-dark(#f3f3ef, #242423); --quiet: light-dark(#5a5a55, #b0b0aa); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; padding: 40px 20px 64px; max-width: 800px; font: 17px/1.55 system-ui, sans-serif; color: light-dark(#1a1a18, #f0f0ec); background: light-dark(#fff, #181817); }
+  h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 12px; text-wrap: balance; }
+  h2 { font-size: 25px; line-height: 1.25; margin: 56px 0 8px; }
+  h3 { font-size: 17px; margin: 28px 0 4px; }
+  p { margin: 8px 0; max-width: 65ch; }
+  li { max-width: 62ch; margin: 4px 0; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .quiet { color: var(--quiet); font-size: 15px; }
+  #drop { margin-top: 28px; padding: 28px 20px; border: 2px dashed var(--line); border-radius: 12px; background: var(--soft); }
+  #drop.over { border-color: currentColor; }
+  .row, #counts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid light-dark(#85857e, #85857e); border-radius: 8px; padding: 9px 16px; min-height: 44px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.main, button[aria-pressed="true"] { color: #111; background: #ffd60a; border-color: #ffd60a; font-weight: 600; }
+  :focus-visible { outline: 3px solid light-dark(#0a58ca, #8ab8ff); outline-offset: 2px; }
+  #status { margin-top: 18px; font-weight: 600; }
+  #counts { margin: 12px 0; }
+  #control { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 4px; }
+  #control input { flex: 0 1 240px; min-width: 0; accent-color: light-dark(#111, #ffd60a); }
+  #frame { position: relative; display: inline-block; overflow: hidden; margin-top: 12px; vertical-align: top; }
+  img { display: block; max-width: 100%; }
+  #photo { max-height: 640px; }
+  .box { position: absolute; border: 2px solid #ffd60a; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
+  .box span { position: absolute; top: 0; left: 0; padding: 0 5px; font-size: 13px; white-space: nowrap; color: #fff; background: #000c; pointer-events: none; }
+  .box.right span { left: auto; right: 0; }
+  .box.low span { top: auto; bottom: 0; }
+  .box.crowded span { display: none; }
+  .box:hover { z-index: 1; }
+  .box:hover span { display: block; }
+  pre { overflow-x: auto; padding: 14px 16px; border-radius: 8px; background: var(--soft); border: 1px solid var(--line); font: 14px/1.6 ui-monospace, Menlo, monospace; }
+  figure { margin: 20px 0; }
+  figure img { border: 1px solid var(--line); border-radius: 8px; }
+  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Count what's in a photo</h1>
+  <p>Choose a photo and see each person, car, dog or chair boxed and counted. It runs in your browser, so the photo never leaves your device.</p>
+
+  <section id="drop" aria-label="Try it">
+    <div class="row">
+      <button class="main" id="choose">Choose a photo</button>
+      <button id="sample">Use the sample photo</button>
+    </div>
+    <input type="file" id="file" accept="image/*" aria-label="Photo to check" hidden>
+    <p class="quiet">Or drop a photo here. The first one downloads the detector, about 25 MB.</p>
+    <p id="status" role="status"></p>
+    <p id="error" role="alert" hidden></p>
+    <div id="results" hidden>
+      <div id="counts" role="group" aria-label="Show only one kind of object"></div>
+      <label id="control">How sure it must be <input id="confidence" type="range" min="0.01" max="1" step="0.01" value="0.25"> <output id="shown">25%</output></label>
+      <p class="quiet">Lower finds more but makes more mistakes.</p>
+      <div id="frame"><img id="photo" alt=""><div id="boxes" aria-hidden="true"></div></div>
+      <p class="quiet" id="crowded" hidden></p>
+    </div>
+  </section>
+
+  <h2>What to expect</h2>
+  <ul>
+    <li>It knows 80 everyday things, such as people, vehicles, animals, furniture and food. It misses or mislabels anything else.</li>
+    <li>Counts are estimates. Small, hidden or crowded objects get missed, and one is sometimes counted twice.</li>
+    <li>This page uses the smallest version of the detector so it downloads quickly. The full version below uses the largest one, which is more accurate.</li>
+  </ul>
+
+  <h2>Use the full version with your AI assistant</h2>
+  <p><a href="https://github.com/Overhere01/local-vision-mcp">local-vision-mcp</a> runs on your own Mac. Ask Claude “how many people are in ~/Pictures/street.jpg?” and it answers from an actual count. The photo isn't uploaded, but the labels, counts and box positions do go to your assistant, which may run in the cloud.</p>
+  <figure><img src="images/panel.jpg" loading="lazy" alt="The tool in Claude Desktop: a street photo with boxes around a bus and four people, the count for each, and a confidence slider"></figure>
+
+  <h3>What you need</h3>
+  <p>A Mac with an Apple chip (M1 or later) and <a href="https://docs.astral.sh/uv/">uv</a>, a free tool that installs the rest.</p>
+
+  <h3>1. Download it and check that it works</h3>
+  <p>Paste this into the Terminal app. It also downloads the detector (113 MB, once).</p>
+  <pre tabindex="0"><code>git clone https://github.com/Overhere01/local-vision-mcp.git
+cd local-vision-mcp
+uv run pytest</code></pre>
+
+  <h3>2. Connect it to Claude Code</h3>
+  <p>Run this in the same Terminal window.</p>
+  <pre tabindex="0"><code>claude mcp add --scope user local-vision -- uv --directory "$PWD" run python server.py</code></pre>
+  <p>For Claude Desktop and other assistants, follow the <a href="https://github.com/Overhere01/local-vision-mcp#set-up">setup steps in the README</a>.</p>
+
+  <h3>3. Ask about a photo</h3>
+  <p>Give the photo's location on your Mac. Pasting a photo into the chat sends it to the assistant instead of this tool.</p>
+</main>
+<footer class="quiet">
+  <p><a href="https://github.com/Overhere01/local-vision-mcp">Source code</a>, AGPL-3.0. Detection by <a href="https://docs.ultralytics.com/models/yolo26/">Ultralytics YOLO26</a>, which also supplies the sample photo.</p>
+</footer>
+<script type="module" src="app.mjs"></script>
+<noscript>Trying a photo here needs JavaScript. The setup steps work without it.</noscript>
+</body>
+</html>
