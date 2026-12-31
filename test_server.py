@@ -1,5 +1,7 @@
 """Runs the real server over stdio with the real model (downloads the weights the first time)."""
 
+import base64
+import io
 import subprocess
 import sys
 from pathlib import Path
@@ -52,3 +54,29 @@ def test_bad_input_is_an_error(tmp_path):
     text.write_text("not an image")
     bad = [{"image_path": p} for p in (str(tmp_path / "missing.jpg"), str(text), str(tmp_path), "bus.jpg")]
     assert all(r.is_error for r in detect(*bad, {"image_path": str(BUS), "min_confidence": 2}))
+
+
+def test_panel_photo_stays_out_of_the_models_result(tmp_path):
+    big = tmp_path / "big.jpg"  # stored sideways, with a GPS tag
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    exif.get_ifd(0x8825)[1] = "N"
+    Image.new("RGB", (3000, 4000), "white").save(big, exif=exif)
+    before = big.read_bytes()
+
+    async def run():
+        async with Client(SERVER) as client:
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            page = await client.read_resource(tools["detect_objects"].meta["ui"]["resourceUri"])
+            args = {"image_path": str(big)}
+            return tools, page, [await client.call_tool(n, args) for n in ("load_photo", "detect_objects", "load_photo")]
+
+    tools, page, (too_early, detected, loaded) = anyio.run(run)
+    assert tools["load_photo"].meta["ui"]["visibility"] == ["app"]
+    assert page.contents[0].mime_type == "text/html;profile=mcp-app"
+    assert too_early.is_error
+    assert [c.type for c in detected.content] == ["text"]
+    assert (detected.structured_content["width"], detected.structured_content["height"]) == (4000, 3000)
+    photo = Image.open(io.BytesIO(base64.b64decode(loaded.content[0].data)))
+    assert (photo.format, photo.size, len(photo.getexif())) == ("JPEG", (1568, 1176), 0)
+    assert big.read_bytes() == before and list(tmp_path.iterdir()) == [big]
