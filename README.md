@@ -91,7 +91,7 @@ Detection needs no network once the model is downloaded, and Ultralytics' usage 
 
 - It knows only the [80 COCO classes](https://docs.ultralytics.com/datasets/detect/coco/), such as people, vehicles, animals, furniture and food. Anything else is missed or mislabeled.
 - Counts are estimates. Small, hidden or crowded objects get missed, and one object is sometimes counted twice. The panel helps you spot this; it doesn't fix it.
-- It returns at most 300 objects per image.
+- It returns at most 1,000 objects per image.
 
 ## License
 
