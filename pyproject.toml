@@ -1,0 +1,14 @@
+[project]
+name = "local-vision-mcp"
+version = "0.1.0"
+description = "Object detection as an MCP tool: bounding boxes and counts for any image, computed on your own Mac."
+readme = "README.md"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12,<3.14"
+dependencies = ["mcp>=2.4.1", "pi-heif", "pillow", "ultralytics>=8.4.226"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
