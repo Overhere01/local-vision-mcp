@@ -67,7 +67,7 @@ Boxes are `[x1, y1, x2, y2]` in pixels from the top left. Photos stored sideways
 
 Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show a panel with each result. In it you can:
 
-- see every box with its label and confidence
+- see every box with its label and confidence. Where labels would overlap, only the most confident one shows; hover over a box to see the others
 - choose a label to see only those boxes, which makes double counts easy to spot
 - move the confidence slider to check the photo again. The assistant isn't told about the new counts, and the panel says so.
 

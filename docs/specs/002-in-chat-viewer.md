@@ -23,7 +23,7 @@ The panel loads the photo from the local server through a tool only the panel is
 | ID | Requirement |
 | --- | --- |
 | R1 | In a client that supports MCP Apps, calling `detect_objects` opens the panel. The user asks as they do today. |
-| R2 | The panel shows the upright photo with a box, label and confidence for every detection. |
+| R2 | The panel shows the upright photo with a box, label and confidence for every detection. Labels that would overlap a more confident one appear on hover. |
 | R3 | The panel lists the count for each label. Choosing a label shows only its boxes; choosing it again shows all. |
 | R4 | A confidence control, starting at the value used in the call, re-runs detection and updates boxes and counts. |
 | R5 | If the user changes the confidence, the panel says its counts differ from the ones the assistant was given. |

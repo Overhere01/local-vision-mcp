@@ -10,9 +10,11 @@
   #frame { position: relative; margin-top: 8px; display: inline-block; overflow: hidden; vertical-align: top; }
   img { display: block; max-width: 100%; max-height: 600px; }
   .box { position: absolute; box-sizing: border-box; border: 2px solid #ffd60a; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
-  .box span { position: absolute; top: 0; left: 0; padding: 0 4px; font-size: 12px; white-space: nowrap; color: #fff; background: #000c; }
+  .box span { position: absolute; top: 0; left: 0; padding: 0 4px; font-size: 12px; white-space: nowrap; color: #fff; background: #000c; z-index: 1; pointer-events: none; }
   .box.right span { left: auto; right: 0; }
   .box.low span { top: auto; bottom: 0; }
+  .box.crowded span { display: none; }
+  .box:hover span { display: block; z-index: 2; }
   #counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   button { font: inherit; color: inherit; background: none; border: 1px solid GrayText; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   button[aria-pressed="true"] { color: Canvas; background: CanvasText; }
@@ -24,6 +26,7 @@
 <div id="counts" role="group" aria-label="Show only one label"></div>
 <label id="control" hidden>Minimum confidence <input id="confidence" type="range" min="0.01" max="1" step="0.01"> <output id="shown"></output></label>
 <p id="differs" hidden></p>
+<p id="crowded" hidden></p>
 <p id="error" role="alert" hidden></p>
 <div id="frame" hidden><img id="photo" alt=""><div id="boxes" aria-hidden="true"></div></div>
 <script>
@@ -44,7 +47,7 @@
     return result;
   }
 
-  let args = {}, given, found, only = null, latest = 0, timer;
+  let args = {}, given, found, only = null, latest = 0, timer, boxes = [];
 
   function fail(message) {
     $("error").textContent = message;
@@ -53,7 +56,9 @@
 
   function drawBoxes() {
     for (const b of $("counts").children) b.ariaPressed = String(b.dataset.label === only);
-    $("boxes").replaceChildren(...found.detections.filter((d) => !only || d.label === only).map((d) => {
+    const area = ({ box: [x1, y1, x2, y2] }) => (x2 - x1) * (y2 - y1);
+    const shown = found.detections.filter((d) => !only || d.label === only);
+    boxes = shown.map((d) => {
       const [x1, y1, x2, y2] = d.box, { width, height } = found;
       const box = document.createElement("div"), text = document.createElement("span");
       box.className = "box";
@@ -64,8 +69,25 @@
       text.textContent = `${d.label} ${percent(d.confidence)}`;
       box.append(text);
       return box;
-    }));
+    });
+    // Small boxes go on top, so a large one can't block hovering over them.
+    $("boxes").replaceChildren(...boxes.map((_, i) => i).sort((a, b) => area(shown[b]) - area(shown[a])).map((i) => boxes[i]));
+    hideOverlappingLabels();
   }
+
+  // Where labels would overlap, keep the most confident one. Detections arrive in that order.
+  function hideOverlappingLabels() {
+    for (const b of boxes) b.classList.remove("crowded");
+    const kept = [], places = boxes.map((b) => b.firstChild.getBoundingClientRect());
+    places.forEach((p, i) => {
+      if (kept.some((k) => p.left < k.right && k.left < p.right && p.top < k.bottom && k.top < p.bottom)) boxes[i].classList.add("crowded");
+      else kept.push(p);
+    });
+    const n = boxes.length - kept.length;
+    $("crowded").textContent = `${n} overlapping label${n === 1 ? " is" : "s are"} hidden. Hover over a box to see its label.`;
+    $("crowded").hidden = !n;
+  }
+  new ResizeObserver(hideOverlappingLabels).observe($("frame")); // also runs when the photo appears
 
   function show(result) {
     found = result;
