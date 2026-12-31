@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- connect-src 'self': the browser itself blocks this page from sending a photo to any other site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>local-vision-mcp: count what's in a photo</title>
 <meta name="description" content="Find and count everyday objects in a photo, in your browser. Then set up the full version for your AI assistant on a Mac.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181817" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23111'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23ffd60a' stroke-width='2'/%3E%3C/svg%3E">
 <style>
   :root { color-scheme: light dark; --line: light-dark(#d5d5d0, #3c3c3a); --soft: light-dark(#f3f3ef, #242423); --quiet: light-dark(#5a5a55, #b0b0aa); }
@@ -58,7 +62,7 @@
       <button id="sample">Use the sample photo</button>
     </div>
     <input type="file" id="file" accept="image/*" aria-label="Photo to check" hidden>
-    <p class="quiet">Or drop a photo here. The first one downloads the detector, about 25 MB.</p>
+    <p class="quiet">Or drop a photo here. <span id="download">The first one downloads the detector, about 25 MB.</span></p>
     <p id="status" role="status"></p>
     <p id="error" role="alert" hidden></p>
     <div id="results" hidden>
@@ -68,6 +72,13 @@
       <div id="frame"><img id="photo" alt=""><div id="boxes" aria-hidden="true"></div></div>
       <p class="quiet" id="crowded" hidden></p>
     </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Keep it as an app</h2>
+    <p>Install it to open it from your home screen or desktop. Once the detector has downloaded, it works without a connection.</p>
+    <button id="install-button" hidden>Install the app</button>
+    <p class="quiet" id="install-help">On iPhone or iPad, open this page in Safari, tap Share, then Add to Home Screen. On a computer or Android phone, look for Install in the browser's menu.</p>
   </section>
 
   <h2>What to expect</h2>

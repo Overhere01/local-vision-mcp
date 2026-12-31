@@ -11,9 +11,23 @@ const $ = (id) => document.getElementById(id);
 const percent = (n) => `${Math.round(n * 100)}%`;
 let session, found = [], only = null, boxes = [], photoUrl;
 
+async function download(path) {
+  const response = await fetch(new URL(path, import.meta.url)).catch(() => null);
+  if (!response?.ok) throw new Error("the detector didn't download. Check your internet connection and try again.");
+  return response.arrayBuffer();
+}
+
+// Downloads come first because the runtime can't start again after a failed download of its own.
+async function startModel() {
+  const [runtime, model] = await Promise.all(["./vendor/ort-wasm-simd-threaded.wasm", "./model/yolo26n.onnx"].map(download));
+  ort.env.wasm.wasmBinary = runtime;
+  const started = await ort.InferenceSession.create(model);
+  saveDetector();
+  return started;
+}
+
 function loadModel() {
-  session ??= ort.InferenceSession.create(new URL("./model/yolo26n.onnx", import.meta.url).href)
-    .catch((e) => { session = null; throw e; }); // so the next photo tries the download again
+  session ??= startModel().catch((e) => { session = null; throw e; }); // so the next photo tries again
   return session;
 }
 
@@ -137,3 +151,31 @@ addEventListener("drop", (e) => {
   const [file] = e.dataTransfer.files;
   if (file) check(async () => file);
 });
+
+// Offline use. The page works the same without it, so a failure here isn't shown.
+const worker = navigator.serviceWorker;
+worker?.register("sw.js").catch((e) => console.warn("Offline use isn't available:", e));
+worker?.addEventListener("message", (e) => { if (e.data === "detector-saved") showSaved(); });
+function saveDetector() {
+  worker?.ready.then((r) => r.active.postMessage("save-detector"));
+}
+function showSaved() {
+  $("download").textContent = "The detector is saved on this device, so this works offline.";
+}
+globalThis.caches?.match("model/yolo26n.onnx").then((saved) => { if (saved) showSaved(); }).catch(() => {});
+
+// Installing. Only some browsers offer a prompt; the others get the written steps.
+let installPrompt;
+const offerInstall = (prompt) => {
+  installPrompt = prompt;
+  $("install-button").hidden = !prompt;
+  $("install-help").hidden = Boolean(prompt);
+};
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offerInstall(e); });
+$("install-button").onclick = () => { installPrompt.prompt(); offerInstall(null); }; // a prompt works only once
+const getReady = () => {
+  $("install").hidden = true;
+  loadModel().catch(() => {}); // so the installed app is ready before its first offline use
+};
+addEventListener("appinstalled", getReady);
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) getReady();
