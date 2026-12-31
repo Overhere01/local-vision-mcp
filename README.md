@@ -2,6 +2,8 @@
 
 An MCP server that finds and counts objects in an image. It runs [YOLO26](https://docs.ultralytics.com/models/yolo26/) on your own Mac and gives an AI assistant exact boxes and counts to work from. The image file is never uploaded.
 
+**[Try it in your browser](https://overhere01.github.io/local-vision-mcp/)**, with nothing to install. That page runs a smaller, less accurate model on your device.
+
 Ask "how many people are in ~/Pictures/street.jpg?" and the assistant calls one tool, `detect_objects`:
 
 ```json
