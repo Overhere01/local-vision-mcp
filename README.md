@@ -96,6 +96,8 @@ claude mcp add --scope user local-vision -- uv --directory "$PWD" run python ser
 | `min_confidence` | 0.01 to 1, default 0.25. Lower finds more objects but makes more mistakes |
 | `image_size` | 320 to 2560 in steps of 32, default 640. The photo is scaled to this many pixels on its long side before detection. Higher finds more small or distant objects in large photos but is slower |
 
+**Don't set `image_size` above the photo's own long side.** Enlarging a photo adds no detail and can make the counts worse. An 810 × 1080 test photo of one bus and four people was counted correctly up to 1280, but came back as four buses and three people at 2560.
+
 Boxes are `[x1, y1, x2, y2]` in pixels from the top left. Photos stored sideways are turned upright first, and `width` and `height` describe the upright image.
 
 ## The panel
