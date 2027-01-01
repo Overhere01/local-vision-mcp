@@ -2,7 +2,29 @@
 
 An MCP server that finds and counts objects in an image. It runs [YOLO26](https://docs.ultralytics.com/models/yolo26/) on your own Mac and gives an AI assistant exact boxes and counts to work from. The image file is never uploaded.
 
-**[Try it in your browser](https://overhere01.github.io/local-vision-mcp/)**, with nothing to install. That page runs a smaller, less accurate model on your device.
+**[Try it in your browser](https://overhere01.github.io/local-vision-mcp/)**, with nothing to install. That page runs a smaller, less accurate model on your device. You can also install it as an app and use it offline.
+
+## In plain terms
+
+local-vision-mcp gives an AI assistant a careful pair of eyes that runs on your own Mac. You ask "how many people are in this photo?", and a small program on your computer finds each person, draws a box around them and counts the boxes. The assistant answers from that count.
+
+**Why use it**
+
+- **Counting:** AI assistants can describe a photo well, but they often guess at numbers. This tool is built to find and count things.
+- **Privacy:** The photo isn't uploaded. The assistant gets only the results, such as "4 people, 1 bus", and where each one is in the picture. Those results may still go to an AI in the cloud. See [Privacy](#privacy).
+
+**How it works**
+
+1. You tell the assistant where the photo is on your Mac. Don't paste the photo into the chat, because that sends it to the assistant instead of this tool.
+2. The assistant passes that location to the tool.
+3. The tool finds the objects and notes how sure it is about each one.
+4. The assistant answers you. Claude Desktop also shows the photo with the boxes drawn on it.
+
+"MCP" is a standard way to plug extra tools into an AI assistant, a bit like a USB port.
+
+**What to expect:** For a photo of a parking lot, you could ask "how many cars are here?" and check the boxes yourself. It can't tell you the make of each car or read the license plates. It knows 80 everyday things, and its counts are estimates. See [Limits](#limits).
+
+## What the assistant gets
 
 Ask "how many people are in ~/Pictures/street.jpg?" and the assistant calls one tool, `detect_objects`:
 
@@ -26,7 +48,18 @@ In Claude Desktop, the photo also appears in the chat with its boxes drawn on:
 
 ## Set up
 
-Needs a Mac with Apple silicon and [uv](https://docs.astral.sh/uv/).
+You need:
+
+| | Minimum |
+| --- | --- |
+| **Computer** | A Mac with an Apple chip (M1 or later). Intel Macs aren't supported |
+| **macOS** | 15 Sequoia or newer |
+| **Memory** | 8 GB should be enough. The tool uses about 2 GB, or 3 GB at the largest `image_size` (measured on an M5 Pro) |
+| **Free disk space** | About 1 GB, including the 113 MB model |
+| **Internet** | For setup only, though your assistant may need a connection |
+| **Software** | [uv](https://docs.astral.sh/uv/), a free tool that installs the rest |
+
+To check your Mac, open the Apple menu and choose **About This Mac**. Then paste this into the Terminal app:
 
 ```bash
 git clone https://github.com/Overhere01/local-vision-mcp.git
