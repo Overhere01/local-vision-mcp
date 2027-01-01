@@ -119,7 +119,8 @@ mcp = MCPServer(
         "80 COCO classes (person, car, dog, bottle, chair and so on). If the user asks about anything else, "
         "say the detector can't recognize it; a missing label doesn't mean the object is absent. Counts are "
         "estimates: small, hidden or crowded objects get missed. For a large photo with small or crowded objects, "
-        "raise image_size, for example to 1920."
+        "raise image_size, for example to 1920. Don't set it above the photo's own long side (the result gives its "
+        "width and height): enlarging a photo can make the counts worse."
     ),
 )
 
